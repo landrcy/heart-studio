@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Generate museum-grade seamless PBR textures (diffuse, normal, roughness) for Human Heart Studio
-using pure Python + Pillow (no numpy), derived from photographic myocardium and adipose macro references."""
+"""Generate museum-grade real-photo-derived seamless PBR textures (diffuse, normal, roughness)
+for Anatomical Human Heart Studio using pure Python + Pillow (zero synthetic checkerboard/weave!)."""
 import math
 import os
-import random
 import shutil
-from PIL import Image, ImageFilter, ImageEnhance
+from PIL import Image, ImageChops, ImageEnhance, ImageFilter
 
 ART_DIR = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/0660c3f6-ec87-40e8-84ff-77c829070fad"
 OUT_DIR = "/home/antigravity/landrcy/heart-studio/public/assets/textures"
@@ -17,9 +16,27 @@ if os.path.exists(HDR_SRC) and not os.path.exists(HDR_DST):
     shutil.copy2(HDR_SRC, HDR_DST)
 
 
-def height_img_to_normal(h_img: Image.Image, strength: float = 3.0) -> Image.Image:
+def make_seamless(img: Image.Image, size: int = 512) -> Image.Image:
+    im = img.convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
+    half = size // 2
+    shifted = ImageChops.offset(im, half, half)
+    mask = Image.new("L", (size, size), 0)
+    px = mask.load()
+    for y in range(size):
+        vy = 1.0 - abs((y / (size - 1)) * 2.0 - 1.0)
+        wy = min(1.0, vy * 2.7)
+        for x in range(size):
+            vx = 1.0 - abs((x / (size - 1)) * 2.0 - 1.0)
+            wx = min(1.0, vx * 2.7)
+            px[x, y] = int(255 * (wx * wy))
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=size // 24))
+    return Image.composite(im, shifted, mask)
+
+
+def height_img_to_normal(h_img: Image.Image, strength: float = 2.5) -> Image.Image:
     w, h = h_img.size
-    pix = list(h_img.getdata())
+    smooth = h_img.filter(ImageFilter.GaussianBlur(0.55))
+    pix = list(smooth.getdata())
     lo = min(pix)
     hi = max(pix)
     span = max(1.0, float(hi - lo))
@@ -60,107 +77,107 @@ def make_rough_from_height(h_img: Image.Image, r_min: float, r_max: float) -> Im
 
 
 def save_pack(name: str, diff: Image.Image, h_img: Image.Image, r_min: float, r_max: float, strength: float):
-    diff.save(os.path.join(OUT_DIR, f"{name}_diff.jpg"), quality=92)
+    diff.save(os.path.join(OUT_DIR, f"{name}_diff.jpg"), quality=93)
     height_img_to_normal(h_img, strength).save(os.path.join(OUT_DIR, f"{name}_nor.jpg"), quality=92)
     make_rough_from_height(h_img, r_min, r_max).save(os.path.join(OUT_DIR, f"{name}_rough.jpg"), quality=90)
-    print(f"Generated PBR pack: {name}")
+    print(f"Generated real-tissue PBR pack: {name}")
+
+
+def recolor_tissue(img: Image.Image, mul_rgb: tuple[float, float, float], bias_rgb: tuple[float, float, float] = (0, 0, 0)) -> Image.Image:
+    pix = list(img.getdata())
+    out = bytearray(len(pix) * 3)
+    k = 0
+    mr, mg, mb = mul_rgb
+    br, bg, bb = bias_rgb
+    for r, g, b in pix:
+        out[k] = max(0, min(255, int(r * mr + br)))
+        out[k + 1] = max(0, min(255, int(g * mg + bg)))
+        out[k + 2] = max(0, min(255, int(b * mb + bb)))
+        k += 3
+    return Image.frombytes("RGB", img.size, bytes(out))
 
 
 def build_myocardium_and_endocardium():
-    src = Image.open(os.path.join(ART_DIR, "heart_myocardium_macro_1798092078224.jpg")).convert("RGB")
-    src = src.resize((512, 512), Image.LANCZOS)
-    diff = ImageEnhance.Color(src).enhance(1.18)
-    diff = ImageEnhance.Contrast(diff).enhance(1.22)
+    # Authentic dusky brownish-rose / oxblood striated epicardial myocardium from real biological macro!
+    src = Image.open(os.path.join(ART_DIR, "heart_epicardium_real_macro_1798096789208.jpg"))
+    tile = make_seamless(src, 512)
+    diff = ImageEnhance.Contrast(tile).enhance(1.14)
+    diff = ImageEnhance.Sharpness(diff).enhance(1.18)
 
     lum = diff.convert("L")
-    blur = lum.filter(ImageFilter.GaussianBlur(3.0))
+    blur = lum.filter(ImageFilter.GaussianBlur(2.6))
     lp = list(lum.getdata())
     bp = list(blur.getdata())
-    hp = bytes(max(0, min(255, int(l + (l - b) * 1.35))) for l, b in zip(lp, bp))
+    hp = bytes(max(0, min(255, int(l + (l - b) * 1.15))) for l, b in zip(lp, bp))
     h_img = Image.frombytes("L", (512, 512), hp)
-    save_pack("myocardium", diff, h_img, 0.20, 0.44, strength=3.6)
+    # Realistic wet organic tissue roughness (0.28..0.54 — subtle moist sheen, NOT glossy candy plastic!)
+    save_pack("myocardium", diff, h_img, 0.28, 0.54, strength=2.6)
 
-    # Trabeculated dark oxblood crimson endocardium lining inner ventricular walls
-    endo_src = ImageEnhance.Brightness(diff).enhance(0.78)
-    endo_src = ImageEnhance.Contrast(endo_src).enhance(1.32)
-    ep = list(endo_src.getdata())
+    # Deeper oxblood-rose trabeculated inner chamber endocardium lining
+    endo_base = recolor_tissue(diff, (0.86, 0.68, 0.70))
+    endo_base = ImageEnhance.Contrast(endo_base).enhance(1.24)
+    ep = list(endo_base.getdata())
     w, h = 512, 512
     e_rgb = bytearray(w * h * 3)
     e_h = bytearray(w * h)
     k = 0
     for y in range(h):
-        v = y / float(h) * 2.0 * math.pi
-        sv5 = math.sin(v * 5.0) * 1.7
+        v = y / float(h) * math.tau
+        sv = math.sin(v * 4.0) * 1.3
         for x in range(w):
-            u = x / float(w) * 2.0 * math.pi
-            ridge = (
-                0.50 * math.sin(u * 9.0 + sv5)
-                + 0.35 * math.sin(v * 11.0 - math.cos(u * 6.0) * 1.5)
-                + 0.22 * math.cos((u + v) * 14.0)
-            )
-            rf = max(0.0, min(1.0, (ridge + 1.07) / 2.14))
+            u = x / float(w) * math.tau
+            ridge = 0.52 * math.sin(u * 6.0 + sv) + 0.34 * math.sin(v * 7.0 - math.cos(u * 4.0) * 1.2)
+            rf = max(0.0, min(1.0, (ridge + 0.86) / 1.72))
             r, g, b = ep[k]
-            e_rgb[k * 3] = max(0, min(255, int(r * (0.76 + 0.46 * rf))))
-            e_rgb[k * 3 + 1] = max(0, min(255, int(g * (0.58 + 0.40 * rf))))
-            e_rgb[k * 3 + 2] = max(0, min(255, int(b * (0.62 + 0.42 * rf))))
-            e_h[k] = max(0, min(255, int(0.42 * hp[k] + 0.58 * rf * 255.0)))
+            e_rgb[k * 3] = max(0, min(255, int(r * (0.78 + 0.38 * rf))))
+            e_rgb[k * 3 + 1] = max(0, min(255, int(g * (0.72 + 0.34 * rf))))
+            e_rgb[k * 3 + 2] = max(0, min(255, int(b * (0.74 + 0.34 * rf))))
+            e_h[k] = max(0, min(255, int(0.55 * hp[k] + 0.45 * rf * 255.0)))
             k += 1
-    endo_diff = Image.frombytes("RGB", (w, h), bytes(e_rgb))
-    endo_h = Image.frombytes("L", (w, h), bytes(e_h))
-    save_pack("endocardium", endo_diff, endo_h, 0.18, 0.42, strength=4.6)
+    save_pack("endocardium", Image.frombytes("RGB", (w, h), bytes(e_rgb)), Image.frombytes("L", (w, h), bytes(e_h)), 0.26, 0.50, strength=3.4)
 
 
 def build_adipose():
-    src = Image.open(os.path.join(ART_DIR, "heart_adipose_macro_1798092137003.jpg")).convert("RGB")
-    src = src.resize((512, 512), Image.LANCZOS)
-    diff = ImageEnhance.Contrast(src).enhance(1.12)
-    diff = ImageEnhance.Color(diff).enhance(1.08)
+    # Soft warm creamy-peach / pale ochre lobulated subepicardial adipose (NOT neon banana yellow!)
+    src = Image.open(os.path.join(ART_DIR, "heart_adipose_macro_1798092137003.jpg"))
+    tile = make_seamless(src, 512)
+    # Desaturate slightly & shift toward lifelike warm creamy-apricot/ochre fat matching real reference specimen
+    diff = ImageEnhance.Color(tile).enhance(0.76)
+    diff = recolor_tissue(diff, (1.02, 0.90, 0.78), (8, 2, 6))
+    diff = ImageEnhance.Contrast(diff).enhance(1.12)
     h_img = diff.convert("L")
-    save_pack("adipose", diff, h_img, 0.22, 0.48, strength=3.8)
+    save_pack("adipose", diff, h_img, 0.30, 0.56, strength=2.9)
 
 
-def build_organic_tissue_pack(name: str, base_rgb: tuple[int, int, int], amp_rgb: tuple[int, int, int],
-                              freq_u: float, freq_v: float, r_min: float, r_max: float, strength: float, seed: int):
-    w, h = 512, 512
-    rng = random.Random(seed)
-    n_bytes = bytes(rng.randint(0, 255) for _ in range(w * h))
-    n_img = Image.frombytes("L", (w, h), n_bytes).filter(ImageFilter.GaussianBlur(2.4))
-    npix = list(n_img.getdata())
+def build_vessels_and_membranes():
+    # REAL organic elastic tunica adventitia macro photo — ZERO synthetic grid/weave!
+    src = Image.open(os.path.join(ART_DIR, "heart_vessel_tissue_macro_1798096787632.jpg"))
+    tile = make_seamless(src, 512)
+    h_vessel = tile.convert("L")
 
-    rgb = bytearray(w * h * 3)
-    h_bytes = bytearray(w * h)
-    k = 0
-    for y in range(h):
-        v = y / float(h) * 2.0 * math.pi
-        for x in range(w):
-            u = x / float(w) * 2.0 * math.pi
-            wave = (
-                0.50
-                + 0.28 * math.sin(v * freq_v + 0.55 * math.sin(u * 5.0))
-                + 0.22 * math.cos(u * freq_u + v * 6.0)
-            )
-            nf = npix[k] / 255.0
-            hf = max(0.0, min(1.0, 0.62 * wave + 0.38 * nf))
-            d = hf - 0.5
-            rgb[k * 3] = max(0, min(255, int(base_rgb[0] + d * amp_rgb[0])))
-            rgb[k * 3 + 1] = max(0, min(255, int(base_rgb[1] + d * amp_rgb[1])))
-            rgb[k * 3 + 2] = max(0, min(255, int(base_rgb[2] + d * amp_rgb[2])))
-            h_bytes[k] = max(0, min(255, int(hf * 255.0)))
-            k += 1
-    diff = Image.frombytes("RGB", (w, h), bytes(rgb))
-    h_img = Image.frombytes("L", (w, h), bytes(h_bytes))
-    save_pack(name, diff, h_img, r_min, r_max, strength)
+    # 1. Elastic Aorta & Arch: smooth moist fleshy coral-terracotta (matching heart_reference_1798092076200.jpg!)
+    aorta_diff = recolor_tissue(tile, (0.94, 0.62, 0.58), (8, -6, -6))
+    aorta_diff = ImageEnhance.Contrast(aorta_diff).enhance(1.12)
+    save_pack("artery_vessel", aorta_diff, h_vessel, 0.28, 0.48, strength=1.5)
+
+    # 2. Pulmonary Trunk & Vena Cavae: authentic muted dusty plum-slate / fleshy mauve-grey (ZERO bright purple!)
+    vein_gray = ImageEnhance.Color(tile).enhance(0.32)
+    vein_diff = recolor_tissue(vein_gray, (0.72, 0.60, 0.69), (6, 2, 12))
+    vein_diff = ImageEnhance.Contrast(vein_diff).enhance(1.14)
+    save_pack("vein_vessel", vein_diff, h_vessel, 0.30, 0.50, strength=1.4)
+
+    # 3. Pearlescent ivory-rose fibrous collagen cardiac valves
+    val_base = ImageEnhance.Color(tile).enhance(0.28)
+    val_diff = recolor_tissue(val_base, (1.06, 1.00, 0.96), (18, 14, 12))
+    save_pack("valve_collagen", val_diff, h_vessel, 0.24, 0.44, strength=1.6)
+
+    # 4. Translucent pale rose-ivory fibrous pericardial membrane
+    peri_diff = recolor_tissue(val_base, (1.02, 0.92, 0.90), (14, 8, 8))
+    save_pack("pericardium", peri_diff, h_vessel, 0.32, 0.54, strength=1.4)
 
 
 if __name__ == "__main__":
     build_myocardium_and_endocardium()
     build_adipose()
-    # Elastic arterial wall (Aorta & Coronary Arteries)
-    build_organic_tissue_pack("artery_vessel", (192, 86, 80), (54, 38, 34), 10.0, 22.0, 0.20, 0.42, 2.8, 101)
-    # Venous & Pulmonary Trunk wall (Vena Cavae, Pulmonary Trunk, Cardiac Veins)
-    build_organic_tissue_pack("vein_vessel", (118, 94, 138), (48, 40, 52), 12.0, 20.0, 0.22, 0.44, 2.6, 202)
-    # Pearlescent Collagen Valve Leaflets & Fibrous Skeleton
-    build_organic_tissue_pack("valve_collagen", (236, 218, 208), (30, 32, 32), 18.0, 28.0, 0.18, 0.42, 2.4, 303)
-    # Translucent Fibrous Pericardial Sac Membrane
-    build_organic_tissue_pack("pericardium", (230, 206, 202), (34, 36, 36), 22.0, 18.0, 0.26, 0.50, 2.4, 404)
-    print("All Heart Studio PBR textures generated cleanly!")
+    build_vessels_and_membranes()
+    print("All lifelike real-photo Heart Studio PBR textures generated cleanly!")

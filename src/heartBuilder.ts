@@ -458,20 +458,19 @@ export class HeartRig {
 
   /** Layer 1: Removable Anterior Right & Left Ventricular Myocardial Cutaway Walls (2 parts) */
   private buildAnteriorVentricularWalls(layer: number) {
-    // 1. Anterior Right Ventricular Wall (5mm muscular wall, anatomically right = viewer left -X, u in [0.43PI, 1.06PI])
-    const rvWall = buildThickHeartPatch(0.43 * Math.PI, 1.06 * Math.PI, -0.94, 0.98, 18, 18, 0.14, this.materials);
-    // Sculpted RV Conus Arteriosus (infundibulum) transition collar rising toward Pulmonary Trunk
-    const conus = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.44, 0.42, 18, 1, true),
-      this.materials.myocardium
-    );
-    conus.position.set(-0.08, 0.64, 0.56);
-    conus.rotation.set(0.28, 0, -0.24);
+    // 1. Anterior Right Ventricular Wall (5mm muscular wall, viewer left -X, u in [0.43PI, 1.06PI])
+    const rvWall = buildThickHeartPatch(0.43 * Math.PI, 1.06 * Math.PI, -0.94, 0.98, 20, 20, 0.14, this.materials);
+    // Smooth organically sculpted RV Conus Arteriosus (infundibulum) blending seamlessly into the Pulmonary Trunk base (no sharp cylinder lip!)
+    const conusGeom = new THREE.SphereGeometry(0.36, 20, 16);
+    conusGeom.scale(0.95, 1.25, 0.85);
+    const conus = new THREE.Mesh(conusGeom, this.materials.myocardium);
+    conus.position.set(-0.08, 0.50, 0.44);
+    conus.rotation.set(0.24, 0, -0.22);
     rvWall.add(conus);
     this.registerPart(layer, rvWall, [-1.52, -0.24, 1.55], 'ventricle', -0.22);
 
     // 2. Anterior Left Ventricular Wall (thick 14mm muscular wall, viewer right +X, u in [-0.08PI, 0.43PI])
-    const lvWall = buildThickHeartPatch(-0.08 * Math.PI, 0.43 * Math.PI, -0.94, 0.98, 18, 18, 0.25, this.materials);
+    const lvWall = buildThickHeartPatch(-0.08 * Math.PI, 0.43 * Math.PI, -0.94, 0.98, 20, 20, 0.25, this.materials);
     this.registerPart(layer, lvWall, [1.58, -0.32, 1.48], 'ventricle', 0.22);
   }
 
@@ -492,7 +491,6 @@ export class HeartRig {
       for (let iu = 0; iu <= uSegs; iu++) {
         const fu = iu / uSegs;
         const p = new THREE.Vector3().lerpVectors(pFront, pBack, fu);
-        // Gentle physiological convexity bulging slightly into RV (-X)
         p.x -= Math.sin(fu * Math.PI) * 0.14 * Math.sin(fv * Math.PI);
         pos.push(p.x, p.y, p.z);
         uvs.push(fu * 1.4, fv * 1.5);
@@ -515,12 +513,9 @@ export class HeartRig {
     septGeom.computeVertexNormals();
     septGrp.add(new THREE.Mesh(septGeom, this.materials.endocardium));
 
-    // Sculpted conical Papillary Muscles protruding into RV (-X) and LV (+X) chambers (anchoring chordae tendineae!)
     const papSpecs: [number, number, number, number, number, number][] = [
-      // RV Anterior & Septal Papillary Muscles
       [-0.46, -0.78, 0.24, 0.13, 0.56, 0.16],
       [-0.32, -0.94, -0.14, 0.11, 0.48, -0.12],
-      // LV Thick Anterior & Posterior Papillary Muscles
       [0.48, -0.82, 0.20, 0.16, 0.64, -0.18],
       [0.54, -0.92, -0.22, 0.15, 0.62, -0.14],
     ];
@@ -534,7 +529,6 @@ export class HeartRig {
       septGrp.add(cone);
     }
 
-    // RV Septomarginal Trabecula (Moderator Band) carrying right bundle branch across RV cavity
     const modCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.08, -0.68, 0.12),
       new THREE.Vector3(-0.34, -0.86, 0.26),
@@ -542,7 +536,6 @@ export class HeartRig {
     ]);
     septGrp.add(new THREE.Mesh(new THREE.TubeGeometry(modCurve, 12, 0.055, 8, false), this.materials.endocardium));
 
-    // Trabeculae carneae interior muscular ridges along lower septum
     for (let k = 0; k < 6; k++) {
       const side = k < 3 ? -1 : 1;
       const m = k % 3;
@@ -556,9 +549,7 @@ export class HeartRig {
 
     this.registerPart(layer, septGrp, [0, -0.08, 0], 'ventricle');
 
-    // 2. Posterior Ventricular Cup + Apex Cap (forms the continuous curved back & apex of the heart!)
-    const postCup = buildThickHeartPatch(1.06 * Math.PI, 1.92 * Math.PI, -0.98, 0.98, 22, 18, 0.20, this.materials);
-    // Smooth rounded anatomical cardiac apex dome sealing v=-1 cleanly!
+    const postCup = buildThickHeartPatch(1.06 * Math.PI, 1.92 * Math.PI, -0.98, 0.98, 22, 20, 0.20, this.materials);
     const apexDome = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 14), this.materials.myocardium);
     apexDome.scale.set(1.1, 0.85, 0.92);
     apexDome.position.set(0.32, -1.68, 0.13);
@@ -566,31 +557,36 @@ export class HeartRig {
     this.registerPart(layer, postCup, [0.12, -0.52, -1.42], 'ventricle');
   }
 
-  /** Layer 3: Organic Sculpted Right & Left Atria with Continuous Pleated Ear-Flap Auricles (2 parts — zero sphere seams!) */
+  /** Layer 3: Tightly Hugging Draped Scalloped Right & Left Atria / Auricles matching anatomical reference (2 parts) */
   private buildAtriaAndAuricles(layer: number) {
-    const makeOrganicAtrium = (
+    const makeOrganicAuricleAtrium = (
       sx: number,
       sy: number,
       sz: number,
       flapDirX: number,
       flapDirZ: number,
-      seed: number
+      seed: number,
+      tuckY: number
     ) => {
-      const geom = new THREE.SphereGeometry(0.68, 28, 22);
+      const geom = new THREE.SphereGeometry(0.62, 32, 24);
       const pos = geom.attributes.position;
       const v = new THREE.Vector3();
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i);
         const dir = v.clone().normalize();
-        // Smooth organic ear-flap auricle extension sweeping anteriorly toward the aortic/pulmonary roots
-        const flapAlign = Math.max(0, dir.x * flapDirX + dir.z * flapDirZ - dir.y * 0.15);
-        const flapBulge = Math.pow(flapAlign, 1.8) * 0.42;
-        // Authentic ruffled pectinate muscle scallops along the anterior auricle margin!
-        const scallop =
-          (0.065 * Math.sin(dir.y * 12.0 + seed) + 0.055 * Math.cos(dir.x * 9.0 + dir.z * 11.0 + seed)) *
-          (0.35 + 0.85 * flapAlign);
-        const r = 1.0 + flapBulge + scallop;
-        v.set(v.x * sx * r, v.y * sy * (1.0 + scallop * 0.65), v.z * sz * r);
+        // Ear-flap auricle extension draping organically inward & downward over the coronary shoulder
+        const flapAlign = Math.max(0, dir.x * flapDirX + dir.z * flapDirZ - dir.y * tuckY);
+        const flapBulge = Math.pow(flapAlign, 1.65) * 0.44;
+        // Authentic multi-lobed crenulated pectinate scallops along the fleshy auricular margin!
+        const marginMask = Math.exp(-Math.pow(dir.y + 0.22, 2) / 0.24) * (0.35 + 0.85 * Math.max(0, dir.z + 0.3));
+        const lobeWaves =
+          (0.085 * Math.sin(dir.x * 13.0 + seed) +
+            0.065 * Math.cos(dir.y * 15.0 - dir.z * 9.0 + seed) +
+            0.045 * Math.sin((dir.x + dir.y) * 19.0)) *
+          marginMask;
+        // Gentle flattening on outer lateral wall so auricles hug the heart silhouette tightly (no bulbous side balls!)
+        const r = 1.0 + flapBulge + lobeWaves;
+        v.set(v.x * sx * r, v.y * sy * (1.0 + lobeWaves * 0.55) - flapBulge * 0.16, v.z * sz * r);
         pos.setXYZ(i, v.x, v.y, v.z);
       }
       pos.needsUpdate = true;
@@ -598,146 +594,227 @@ export class HeartRig {
       return new THREE.Mesh(geom, this.materials.myocardiumAtria);
     };
 
-    // 1. Right Atrium + Draped Scalloped Right Auricle wrapping around ascending aorta (-X viewer left)
+    // 1. Right Atrium + Draped Scalloped Right Auricle hugging the ascending aorta & right AV fat pad (-X viewer left)
     const raGrp = new THREE.Group();
-    const raMesh = makeOrganicAtrium(0.92, 1.06, 0.96, 0.42, 0.88, 1.2);
-    raMesh.position.set(-0.88, 0.90, 0.06);
+    const raMesh = makeOrganicAuricleAtrium(0.76, 1.04, 0.86, 0.62, 0.82, 1.1, 0.22);
+    raMesh.position.set(-0.78, 0.88, 0.04);
+    raMesh.rotation.set(0.08, 0.14, -0.14);
     raGrp.add(raMesh);
     this.registerPart(layer, raGrp, [-1.42, 0.56, 0.24], 'atria');
 
-    // 2. Left Atrium + Ruffled Scalloped Left Auricle peeking beside pulmonary trunk (+X viewer right)
+    // 2. Left Atrium + Ruffled Scalloped Left Auricle peeking tightly beside the pulmonary trunk (+X viewer right)
     const laGrp = new THREE.Group();
-    const laMesh = makeOrganicAtrium(1.04, 0.90, 0.94, 0.58, 0.82, 3.7);
-    laMesh.position.set(0.62, 0.88, -0.22);
+    const laMesh = makeOrganicAuricleAtrium(0.88, 0.78, 0.86, -0.25, 0.94, 3.6, 0.18);
+    laMesh.position.set(0.62, 0.80, -0.12);
+    laMesh.rotation.set(0.06, -0.16, 0.12);
     laGrp.add(laMesh);
     this.registerPart(layer, laGrp, [1.34, 0.58, -0.68], 'atria');
   }
 
-  /** Layer 4: Tightly Hugging Epicardial Coronary Arteries, Cardiac Veins & Continuous Sculpted Adipose Cushions (3 parts) */
+  /** Layer 4: Rich Multi-Order Branching Epicardial Coronary Tree & Broad Lobulated Cobblestone Adipose Beds (3 parts) */
   private buildCoronaryVesselsAndAdipose(layer: number) {
-    // 1. Crimson Branching Coronary Artery Tree tightly hugging the epicardial sulci (radialOffset 0.014!)
+    // 1. Crimson Branching Coronary Artery Tree (16 organic tapering trunks + diagonal & capillary twigs!)
     const artGrp = new THREE.Group();
     artGrp.add(
-      // Left Anterior Descending (LAD)
+      // Left Main -> Meandering Left Anterior Descending (LAD) hugging interventricular sulcus
       buildCoronaryBranch(
         [
-          [0.36 * Math.PI, 0.84],
-          [0.39 * Math.PI, 0.50],
-          [0.42 * Math.PI, 0.14],
-          [0.44 * Math.PI, -0.24],
-          [0.46 * Math.PI, -0.60],
-          [0.48 * Math.PI, -0.88],
+          [0.34 * Math.PI, 0.86],
+          [0.38 * Math.PI, 0.54],
+          [0.41 * Math.PI, 0.18],
+          [0.44 * Math.PI, -0.18],
+          [0.45 * Math.PI, -0.54],
+          [0.47 * Math.PI, -0.86],
         ],
-        0.048,
-        0.015,
+        0.044,
+        0.012,
+        0.022,
+        this.materials.coronaryArtery,
+        26
+      ),
+      // 1st Diagonal (D1) curving gracefully over anterior LV wall + distal fork
+      buildCoronaryBranch(
+        [
+          [0.38 * Math.PI, 0.52],
+          [0.29 * Math.PI, 0.28],
+          [0.21 * Math.PI, -0.04],
+          [0.16 * Math.PI, -0.34],
+          [0.14 * Math.PI, -0.58],
+        ],
+        0.028,
+        0.008,
         0.018,
         this.materials.coronaryArtery,
-        24
+        18
       ),
-      // 1st & 2nd Diagonal Branches off LAD curving smoothly over anterior LV
       buildCoronaryBranch(
         [
-          [0.39 * Math.PI, 0.48],
-          [0.31 * Math.PI, 0.22],
-          [0.23 * Math.PI, -0.10],
-          [0.18 * Math.PI, -0.38],
+          [0.25 * Math.PI, 0.14],
+          [0.15 * Math.PI, 0.02],
+          [0.09 * Math.PI, -0.18],
         ],
-        0.030,
-        0.010,
+        0.016,
+        0.006,
         0.015,
+        this.materials.coronaryArtery,
+        12
+      ),
+      // 2nd Diagonal (D2) + fine sub-twig
+      buildCoronaryBranch(
+        [
+          [0.42 * Math.PI, 0.10],
+          [0.33 * Math.PI, -0.14],
+          [0.26 * Math.PI, -0.40],
+          [0.24 * Math.PI, -0.64],
+        ],
+        0.024,
+        0.007,
+        0.017,
         this.materials.coronaryArtery,
         16
       ),
       buildCoronaryBranch(
         [
-          [0.43 * Math.PI, 0.02],
-          [0.34 * Math.PI, -0.22],
-          [0.27 * Math.PI, -0.48],
+          [0.34 * Math.PI, -0.16],
+          [0.36 * Math.PI, -0.44],
+          [0.39 * Math.PI, -0.68],
         ],
-        0.026,
-        0.009,
+        0.014,
+        0.006,
         0.015,
+        this.materials.coronaryArtery,
+        12
+      ),
+      // 3rd Apical Diagonal (D3)
+      buildCoronaryBranch(
+        [
+          [0.45 * Math.PI, -0.38],
+          [0.36 * Math.PI, -0.58],
+          [0.31 * Math.PI, -0.78],
+        ],
+        0.018,
+        0.006,
+        0.015,
+        this.materials.coronaryArtery,
+        12
+      ),
+      // 3 Anterior Right Ventricular twigs branching rightward across anterior RV (matching photo!)
+      buildCoronaryBranch(
+        [
+          [0.40 * Math.PI, 0.36],
+          [0.52 * Math.PI, 0.22],
+          [0.64 * Math.PI, 0.02],
+          [0.72 * Math.PI, -0.18],
+        ],
+        0.024,
+        0.007,
+        0.017,
+        this.materials.coronaryArtery,
+        16
+      ),
+      buildCoronaryBranch(
+        [
+          [0.43 * Math.PI, -0.04],
+          [0.54 * Math.PI, -0.18],
+          [0.65 * Math.PI, -0.36],
+        ],
+        0.020,
+        0.006,
+        0.016,
         this.materials.coronaryArtery,
         14
       ),
-      // Anterior Right Ventricular twigs off LAD
       buildCoronaryBranch(
         [
-          [0.41 * Math.PI, 0.30],
-          [0.53 * Math.PI, 0.10],
-          [0.64 * Math.PI, -0.14],
+          [0.45 * Math.PI, -0.40],
+          [0.56 * Math.PI, -0.54],
+          [0.64 * Math.PI, -0.68],
         ],
-        0.025,
-        0.009,
+        0.017,
+        0.006,
         0.015,
         this.materials.coronaryArtery,
-        14
+        12
       ),
+      // Conus branch sweeping gracefully over upper RV fat cushion
       buildCoronaryBranch(
         [
-          [0.45 * Math.PI, -0.28],
-          [0.56 * Math.PI, -0.44],
-          [0.66 * Math.PI, -0.58],
+          [0.66 * Math.PI, 0.72],
+          [0.58 * Math.PI, 0.54],
+          [0.52 * Math.PI, 0.38],
         ],
         0.022,
-        0.009,
-        0.014,
+        0.007,
+        0.020,
         this.materials.coronaryArtery,
         12
       ),
       // Left Circumflex (LCX) + Obtuse Marginal hugging left AV groove
       buildCoronaryBranch(
         [
-          [0.36 * Math.PI, 0.82],
-          [0.16 * Math.PI, 0.74],
-          [-0.08 * Math.PI, 0.64],
-          [-0.32 * Math.PI, 0.48],
+          [0.34 * Math.PI, 0.84],
+          [0.14 * Math.PI, 0.74],
+          [-0.10 * Math.PI, 0.64],
+          [-0.34 * Math.PI, 0.48],
         ],
-        0.042,
-        0.016,
-        0.016,
+        0.038,
+        0.014,
+        0.020,
         this.materials.coronaryArtery,
         18
       ),
       buildCoronaryBranch(
         [
           [0.08 * Math.PI, 0.70],
-          [0.05 * Math.PI, 0.28],
-          [0.03 * Math.PI, -0.20],
+          [0.04 * Math.PI, 0.28],
+          [0.02 * Math.PI, -0.22],
+          [0.05 * Math.PI, -0.56],
         ],
-        0.028,
-        0.010,
-        0.015,
+        0.024,
+        0.008,
+        0.016,
         this.materials.coronaryArtery,
-        14
+        16
       ),
-      // Right Coronary Artery (RCA) + Acute Marginal + PDA
+      // Right Coronary Artery (RCA) + Right Marginal + Posterior Descending (PDA)
       buildCoronaryBranch(
         [
-          [0.60 * Math.PI, 0.82],
-          [0.80 * Math.PI, 0.68],
+          [0.62 * Math.PI, 0.80],
+          [0.80 * Math.PI, 0.66],
           [1.04 * Math.PI, 0.52],
           [1.30 * Math.PI, 0.42],
           [1.48 * Math.PI, 0.32],
         ],
-        0.044,
+        0.040,
+        0.018,
         0.020,
-        0.017,
         this.materials.coronaryArtery,
         22
       ),
       buildCoronaryBranch(
         [
-          [0.84 * Math.PI, 0.64],
-          [0.78 * Math.PI, 0.22],
-          [0.70 * Math.PI, -0.22],
+          [0.82 * Math.PI, 0.64],
+          [0.76 * Math.PI, 0.22],
+          [0.69 * Math.PI, -0.22],
           [0.62 * Math.PI, -0.54],
         ],
-        0.028,
-        0.010,
-        0.015,
+        0.025,
+        0.008,
+        0.017,
         this.materials.coronaryArtery,
         16
+      ),
+      buildCoronaryBranch(
+        [
+          [0.76 * Math.PI, 0.30],
+          [0.68 * Math.PI, 0.14],
+          [0.60 * Math.PI, -0.06],
+        ],
+        0.015,
+        0.006,
+        0.015,
+        this.materials.coronaryArtery,
+        12
       ),
       buildCoronaryBranch(
         [
@@ -745,44 +822,68 @@ export class HeartRig {
           [1.48 * Math.PI, -0.18],
           [1.48 * Math.PI, -0.66],
         ],
-        0.032,
-        0.012,
-        0.016,
+        0.030,
+        0.010,
+        0.017,
         this.materials.coronaryArtery,
         14
       )
     );
     this.registerPart(layer, artGrp, [0.22, -0.08, 1.82], 'ventricle');
 
-    // 2. Silky Slate-Violet Great Cardiac Vein, Anterior Cardiac Veins & Coronary Sinus
+    // 2. Muted Slate-Plum Great Cardiac Vein, Venous Tributaries & Coronary Sinus
     const veinGrp = new THREE.Group();
     veinGrp.add(
       buildCoronaryBranch(
         [
-          [0.49 * Math.PI, -0.80],
+          [0.49 * Math.PI, -0.82],
           [0.46 * Math.PI, -0.44],
-          [0.44 * Math.PI, 0.02],
-          [0.40 * Math.PI, 0.42],
-          [0.32 * Math.PI, 0.76],
-          [0.06 * Math.PI, 0.78],
+          [0.44 * Math.PI, 0.00],
+          [0.40 * Math.PI, 0.40],
+          [0.31 * Math.PI, 0.74],
+          [0.06 * Math.PI, 0.76],
           [-0.24 * Math.PI, 0.62],
           [-0.50 * Math.PI, 0.50],
         ],
-        0.016,
-        0.056,
-        0.016,
+        0.014,
+        0.052,
+        0.020,
         this.materials.coronaryVein,
         26
       ),
       buildCoronaryBranch(
         [
           [0.37 * Math.PI, 0.34],
-          [0.26 * Math.PI, 0.02],
-          [0.19 * Math.PI, -0.30],
+          [0.25 * Math.PI, 0.04],
+          [0.18 * Math.PI, -0.28],
         ],
-        0.026,
-        0.010,
-        0.014,
+        0.022,
+        0.008,
+        0.016,
+        this.materials.coronaryVein,
+        14
+      ),
+      buildCoronaryBranch(
+        [
+          [0.44 * Math.PI, -0.14],
+          [0.35 * Math.PI, -0.34],
+          [0.28 * Math.PI, -0.58],
+        ],
+        0.018,
+        0.006,
+        0.015,
+        this.materials.coronaryVein,
+        12
+      ),
+      buildCoronaryBranch(
+        [
+          [0.46 * Math.PI, -0.36],
+          [0.57 * Math.PI, -0.48],
+          [0.65 * Math.PI, -0.64],
+        ],
+        0.016,
+        0.006,
+        0.015,
         this.materials.coronaryVein,
         12
       ),
@@ -792,44 +893,48 @@ export class HeartRig {
           [1.51 * Math.PI, -0.14],
           [1.50 * Math.PI, 0.42],
         ],
-        0.015,
-        0.042,
-        0.016,
+        0.014,
+        0.040,
+        0.017,
         this.materials.coronaryVein,
         14
       )
     );
     this.registerPart(layer, veinGrp, [-0.24, -0.16, 1.44], 'ventricle');
 
-    // 3. Continuous Sculpted Golden Subepicardial Adipose Bands nestled seamlessly into AV & Interventricular Sulci!
+    // 3. Broad, Softly Recessed Cobblestone Subepicardial Adipose Pads matching real anatomical heart photo!
     const fatGrp = new THREE.Group();
-    const buildOrganicFatRibbon = (
+    const buildOrganicFatBed = (
       uvPts: [number, number][],
       rStart: number,
       rEnd: number,
       recess: number,
-      segs: number
+      segs: number,
+      lobeFreq: number,
+      flatten = 0.48
     ) => {
       const pts = uvPts.map(([u, v]) => evalHeartSurface(u, v, recess));
       const curve = new THREE.CatmullRomCurve3(pts);
-      const geom = new THREE.TubeGeometry(curve, segs, 1.0, 10, false);
+      const geom = new THREE.TubeGeometry(curve, segs, 1.0, 12, false);
       const pos = geom.attributes.position;
       const center = new THREE.Vector3();
       const vtx = new THREE.Vector3();
-      const ring = 11;
+      const ring = 13;
       for (let i = 0; i <= segs; i++) {
         const f = i / segs;
         const baseR = rStart + (rEnd - rStart) * f;
-        // Organic lobulated pillowy modulation along sulcus
-        const lobule = 1.0 + 0.18 * Math.sin(f * Math.PI * 10.0);
+        // Organic cobblestone lobule undulation matching real fatty pads along sulci
+        const lobule = 1.0 + 0.16 * Math.sin(f * Math.PI * lobeFreq) + 0.08 * Math.cos(f * Math.PI * lobeFreq * 2.1);
         const r = baseR * lobule;
         curve.getPointAt(f, center);
+        const outDir = center.clone().setY(0).normalize();
         for (let j = 0; j < ring; j++) {
           const idx = i * ring + j;
           vtx.fromBufferAttribute(pos, idx).sub(center);
-          // Gently flatten radial depth so adipose spreads smoothly along the myocardial groove!
           vtx.multiplyScalar(r);
-          vtx.z *= 0.62;
+          // Flatten strictly along surface normal so fat pads feather softly onto epicardium (not fat round tubes!)
+          const proj = vtx.dot(outDir);
+          vtx.addScaledVector(outDir, -proj * (1.0 - flatten));
           vtx.add(center);
           pos.setXYZ(idx, vtx.x, vtx.y, vtx.z);
         }
@@ -840,49 +945,69 @@ export class HeartRig {
     };
 
     fatGrp.add(
-      // Continuous superior coronary sulcus golden fat collar (front right -> center -> front left)
-      buildOrganicFatRibbon(
+      // Broad upper anterior ventricular shoulder adipose cushion (right AV -> sub-pulmonary -> left AV)
+      buildOrganicFatBed(
         [
-          [0.98 * Math.PI, 0.56],
-          [0.82 * Math.PI, 0.72],
-          [0.64 * Math.PI, 0.80],
-          [0.46 * Math.PI, 0.80],
-          [0.26 * Math.PI, 0.78],
-          [0.06 * Math.PI, 0.72],
-          [-0.12 * Math.PI, 0.62],
+          [0.96 * Math.PI, 0.56],
+          [0.78 * Math.PI, 0.72],
+          [0.58 * Math.PI, 0.78],
+          [0.38 * Math.PI, 0.78],
+          [0.18 * Math.PI, 0.74],
+          [-0.02 * Math.PI, 0.66],
         ],
-        0.13,
-        0.12,
-        -0.025,
-        28
+        0.18,
+        0.16,
+        -0.055,
+        30,
+        12,
+        0.44
       ),
-      // Continuous tapering anterior interventricular groove adipose bed beneath LAD
-      buildOrganicFatRibbon(
+      // Secondary slightly lower shoulder apron feathering down under the pulmonary root (matching photo!)
+      buildOrganicFatBed(
         [
-          [0.40 * Math.PI, 0.78],
-          [0.41 * Math.PI, 0.44],
-          [0.43 * Math.PI, 0.08],
+          [0.74 * Math.PI, 0.58],
+          [0.58 * Math.PI, 0.62],
+          [0.42 * Math.PI, 0.62],
+          [0.24 * Math.PI, 0.60],
+        ],
+        0.15,
+        0.13,
+        -0.062,
+        22,
+        10,
+        0.40
+      ),
+      // Tapering anterior interventricular sulcus cobblestone adipose cushion cradling LAD & Great Cardiac Vein
+      buildOrganicFatBed(
+        [
+          [0.38 * Math.PI, 0.76],
+          [0.40 * Math.PI, 0.42],
+          [0.43 * Math.PI, 0.06],
           [0.45 * Math.PI, -0.32],
           [0.47 * Math.PI, -0.68],
           [0.48 * Math.PI, -0.88],
         ],
-        0.145,
-        0.048,
-        -0.028,
-        22
+        0.18,
+        0.055,
+        -0.052,
+        26,
+        14,
+        0.42
       ),
       // Posterior coronary sulcus adipose cushion
-      buildOrganicFatRibbon(
+      buildOrganicFatBed(
         [
-          [1.24 * Math.PI, 0.52],
+          [1.22 * Math.PI, 0.52],
           [1.46 * Math.PI, 0.50],
           [1.68 * Math.PI, 0.56],
           [1.86 * Math.PI, 0.60],
         ],
+        0.14,
         0.12,
-        0.11,
-        -0.025,
-        18
+        -0.050,
+        18,
+        9,
+        0.44
       )
     );
     this.registerPart(layer, fatGrp, [0.06, 0.12, 1.08], 'ventricle');
@@ -904,7 +1029,7 @@ export class HeartRig {
       grp.rotation.set(tilt[0], tilt[1], tilt[2]);
 
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(radius, 0.048, 12, 28),
+        new THREE.TorusGeometry(radius, 0.042, 12, 28),
         this.materials.valveCollagen
       );
       ring.rotation.x = Math.PI / 2;
@@ -917,7 +1042,7 @@ export class HeartRig {
       cuspShape.quadraticCurveTo(-w * 0.45, len * 0.75, 0, len);
       cuspShape.quadraticCurveTo(w * 0.45, len * 0.75, w * 0.5, 0);
       cuspShape.closePath();
-      const cuspGeom = new THREE.ExtrudeGeometry(cuspShape, { depth: 0.022, bevelEnabled: false });
+      const cuspGeom = new THREE.ExtrudeGeometry(cuspShape, { depth: 0.020, bevelEnabled: false });
       cuspGeom.rotateX(Math.PI / 2);
 
       for (let i = 0; i < cuspCount; i++) {
@@ -933,10 +1058,10 @@ export class HeartRig {
         if (withChordae) {
           for (const cx of [-w * 0.28, 0, w * 0.28]) {
             const cord = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.010, 0.008, 0.66, 6),
+              new THREE.CylinderGeometry(0.009, 0.007, 0.62, 6),
               this.materials.chordaeTendon
             );
-            cord.position.set(cx * 0.6, -0.33, -len * 0.62);
+            cord.position.set(cx * 0.6, -0.31, -len * 0.62);
             cord.rotation.x = -0.18;
             pivot.add(cord);
           }
@@ -954,69 +1079,73 @@ export class HeartRig {
       this.registerPart(layer, grp, explodeOffset, 'none');
     };
 
-    buildValve([-0.50, 0.34, 0.12], [0.16, 0.12, -0.24], 0.34, 3, 'av', true, [-0.88, 0.16, 0.58]);
-    buildValve([-0.14, 0.68, 0.50], [0.34, -0.15, -0.22], 0.25, 3, 'semilunar', false, [-0.26, 0.72, 0.92]);
-    buildValve([0.44, 0.36, -0.06], [0.14, -0.15, 0.22], 0.32, 2, 'av', true, [0.90, 0.18, 0.40]);
-    buildValve([0.08, 0.62, 0.10], [-0.14, 0.08, 0.18], 0.26, 3, 'semilunar', false, [0.16, 0.68, 0.24]);
+    // Tucked cleanly inside RV & LV fibrous annuli so zero valve ring ever peeks outside closed walls!
+    buildValve([-0.38, 0.26, 0.06], [0.14, 0.10, -0.22], 0.28, 3, 'av', true, [-0.88, 0.16, 0.58]);
+    buildValve([-0.10, 0.62, 0.42], [0.30, -0.14, -0.20], 0.24, 3, 'semilunar', false, [-0.26, 0.72, 0.92]);
+    buildValve([0.40, 0.30, -0.06], [0.14, -0.14, 0.20], 0.28, 2, 'av', true, [0.90, 0.18, 0.40]);
+    buildValve([0.06, 0.60, 0.08], [-0.14, 0.08, 0.18], 0.25, 3, 'semilunar', false, [0.16, 0.68, 0.24]);
   }
 
-  /** Layer 6: Great Vessels — Aortic Arch (3 Branches), Pulmonary Trunk, Vena Cavae & 4 Pulmonary Veins (4 parts!) */
+  /** Layer 6: Great Vessels — Aortic Arch (3 Branches + Ligamentum Arteriosum), Pulmonary Trunk, Vena Cavae & 4 Pulmonary Veins (4 parts) */
   private buildGreatVessels(layer: number) {
     const aortaGrp = new THREE.Group();
     aortaGrp.add(
       buildHollowVessel(
         [
-          [0.06, 0.52, 0.08],
-          [-0.08, 1.12, 0.18],
-          [-0.10, 1.64, 0.10],
-          [0.18, 1.88, -0.14],
-          [0.44, 1.64, -0.44],
-          [0.36, 0.72, -0.74],
+          [0.06, 0.50, 0.06],
+          [-0.08, 1.08, 0.14],
+          [-0.08, 1.62, 0.08],
+          [0.18, 1.86, -0.14],
+          [0.44, 1.62, -0.44],
+          [0.36, 0.70, -0.74],
           [0.24, -0.42, -0.78],
         ],
         0.33,
-        0.062,
-        34,
-        20,
+        0.064,
+        36,
+        22,
         this.materials.aortaWall,
         true
       ),
+      // Brachiocephalic trunk
       buildHollowVessel(
         [
-          [-0.08, 1.74, 0.08],
-          [-0.22, 2.16, 0.08],
-          [-0.28, 2.44, 0.04],
+          [-0.08, 1.72, 0.06],
+          [-0.20, 2.14, 0.06],
+          [-0.26, 2.42, 0.02],
         ],
-        0.13,
-        0.030,
+        0.132,
+        0.032,
         12,
-        14,
+        16,
         this.materials.aortaWall,
         true
       ),
+      // Left Common Carotid Artery
       buildHollowVessel(
         [
-          [0.12, 1.84, -0.06],
-          [0.14, 2.24, -0.08],
-          [0.16, 2.52, -0.10],
+          [0.12, 1.82, -0.06],
+          [0.15, 2.22, -0.08],
+          [0.18, 2.50, -0.10],
         ],
-        0.102,
-        0.026,
-        12,
-        14,
-        this.materials.aortaWall,
-        true
-      ),
-      buildHollowVessel(
-        [
-          [0.34, 1.78, -0.26],
-          [0.46, 2.14, -0.32],
-          [0.56, 2.40, -0.36],
-        ],
-        0.112,
+        0.104,
         0.028,
         12,
-        14,
+        16,
+        this.materials.aortaWall,
+        true
+      ),
+      // Left Subclavian Artery
+      buildHollowVessel(
+        [
+          [0.34, 1.76, -0.26],
+          [0.46, 2.12, -0.32],
+          [0.56, 2.38, -0.36],
+        ],
+        0.114,
+        0.030,
+        12,
+        16,
         this.materials.aortaWall,
         true
       )
@@ -1025,73 +1154,83 @@ export class HeartRig {
 
     const pulmGrp = new THREE.Group();
     pulmGrp.add(
+      // Pulmonary Trunk sweeping organically upward & posteriorly beneath the Aortic Arch
       buildHollowVessel(
         [
-          [-0.14, 0.62, 0.50],
-          [0.08, 1.08, 0.48],
-          [0.42, 1.30, 0.32],
-          [0.86, 1.38, 0.12],
-          [1.20, 1.38, 0.02],
+          [-0.08, 0.56, 0.44],
+          [0.08, 1.02, 0.42],
+          [0.38, 1.24, 0.26],
+          [0.80, 1.32, 0.06],
+          [1.12, 1.32, -0.06],
         ],
-        0.29,
-        0.052,
-        24,
-        18,
+        0.285,
+        0.054,
+        26,
+        20,
         this.materials.pulmonaryWall,
         true
       ),
+      // Right Pulmonary Artery passing behind ascending aorta
       buildHollowVessel(
         [
-          [0.24, 1.24, 0.32],
-          [-0.22, 1.26, -0.06],
-          [-0.84, 1.22, -0.22],
-          [-1.24, 1.18, -0.24],
+          [0.24, 1.20, 0.26],
+          [-0.22, 1.22, -0.10],
+          [-0.82, 1.18, -0.24],
+          [-1.18, 1.16, -0.26],
         ],
-        0.22,
+        0.215,
         0.044,
         18,
         16,
         this.materials.pulmonaryWall,
         true
       ),
+      // Upper left lobar pulmonary branch (distinctive twin cut ends seen in reference photo!)
       buildHollowVessel(
         [
-          [0.84, 1.36, 0.12],
-          [1.04, 1.56, 0.14],
+          [0.78, 1.30, 0.06],
+          [0.98, 1.52, 0.06],
         ],
         0.105,
-        0.025,
+        0.026,
         8,
-        12,
+        14,
         this.materials.pulmonaryWall,
         true
       )
     );
+    // Authentic fibrous Ligamentum Arteriosum connecting Pulmonary Bifurcation up to Aortic Arch underside!
+    const ligCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.32, 1.32, 0.22),
+      new THREE.Vector3(0.28, 1.48, 0.06),
+      new THREE.Vector3(0.24, 1.62, -0.06),
+    ]);
+    pulmGrp.add(new THREE.Mesh(new THREE.TubeGeometry(ligCurve, 8, 0.036, 10, false), this.materials.valveCollagen));
     this.registerPart(layer, pulmGrp, [0.54, 0.88, 0.86], 'vessel');
 
     const vcGrp = new THREE.Group();
     vcGrp.add(
       buildHollowVessel(
         [
-          [-0.86, 1.06, -0.14],
-          [-0.84, 1.60, -0.12],
-          [-0.90, 2.12, -0.06],
-          [-0.96, 2.42, -0.02],
+          [-0.82, 1.02, -0.12],
+          [-0.80, 1.56, -0.10],
+          [-0.86, 2.08, -0.04],
+          [-0.92, 2.38, 0.00],
         ],
-        0.24,
-        0.046,
+        0.235,
+        0.048,
         16,
-        16,
+        18,
         this.materials.venaCavaWall,
         true
       ),
       buildHollowVessel(
         [
-          [-0.84, 1.82, -0.08],
-          [-0.58, 2.16, 0.10],
+          [-0.80, 1.78, -0.06],
+          [-0.56, 2.12, 0.10],
         ],
-        0.155,
-        0.034,
+        0.15,
+        0.036,
         10,
         14,
         this.materials.venaCavaWall,
@@ -1099,12 +1238,12 @@ export class HeartRig {
       ),
       buildHollowVessel(
         [
-          [-0.82, 0.52, -0.44],
-          [-0.86, 0.06, -0.62],
-          [-0.90, -0.38, -0.70],
+          [-0.78, 0.50, -0.44],
+          [-0.82, 0.04, -0.62],
+          [-0.86, -0.38, -0.70],
         ],
-        0.25,
-        0.046,
+        0.245,
+        0.048,
         12,
         16,
         this.materials.venaCavaWall,
@@ -1115,13 +1254,13 @@ export class HeartRig {
 
     const pvGrp = new THREE.Group();
     const pvSpecs: [number, number, number][][] = [
-      [[0.72, 0.98, -0.32], [1.10, 1.06, -0.20], [1.34, 1.08, -0.10]],
-      [[0.76, 0.74, -0.42], [1.14, 0.74, -0.34], [1.36, 0.72, -0.28]],
-      [[0.18, 0.96, -0.58], [-0.26, 1.00, -0.74], [-0.62, 1.00, -0.80]],
-      [[0.20, 0.72, -0.60], [-0.24, 0.70, -0.76], [-0.60, 0.66, -0.82]],
+      [[0.68, 0.96, -0.26], [1.04, 1.04, -0.14], [1.26, 1.04, -0.06]],
+      [[0.72, 0.72, -0.36], [1.08, 0.72, -0.28], [1.28, 0.70, -0.22]],
+      [[0.18, 0.94, -0.56], [-0.26, 0.98, -0.72], [-0.62, 0.98, -0.78]],
+      [[0.20, 0.70, -0.58], [-0.24, 0.68, -0.74], [-0.60, 0.64, -0.80]],
     ];
     for (const pts of pvSpecs) {
-      pvGrp.add(buildHollowVessel(pts, 0.13, 0.028, 10, 12, this.materials.aortaWall, true));
+      pvGrp.add(buildHollowVessel(pts, 0.125, 0.030, 10, 14, this.materials.aortaWall, true));
     }
     this.registerPart(layer, pvGrp, [1.28, 0.68, -1.42], 'vessel');
   }
