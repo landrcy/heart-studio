@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anatomical Human Heart — Interactive 3D Cardiology Studio</title>
+  <meta name="description" content="Photorealistic interactive 3D human heart anatomy with 22 individually separating cardiac structures, live BPM lub-dub myocardial contraction, 4 animated cardiac valves, coronary vasculature, bioelectric conduction network, and dual-circuit blood flow." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c090d'/%3E%3Cpath d='M32 52 C14 39 10 26 16 18 C21 12 29 14 32 21 C35 14 43 12 48 18 C54 26 50 39 32 52Z' fill='%23d43848'/%3E%3C/svg%3E" />
+</head>
+<body class="studio-dark">
+  <main id="app" class="app-shell">
+    <canvas id="gl-canvas" aria-label="Interactive 3D Anatomical Human Heart Dissection"></canvas>
+    <div id="loader-overlay" class="loader-overlay">ASSEMBLING 4-CHAMBER HUMAN HEART &amp; CORONARY VASCULATURE...</div>
+
+    <header class="top-bar">
+      <div class="brand-block">
+        <div class="brand-row">
+          <a href="https://landrcy.github.io/3d-studio/" class="hub-link">← All Models</a>
+          <span class="brand-dot" aria-hidden="true"></span>
+          <h1 class="brand-title">HUMAN HEART ANATOMY</h1>
+          <span class="brand-spec">4 Chambers · 4 Live Valves · 22 Separating Structures</span>
+        </div>
+        <p class="brand-sub">Cardiology Dissection &amp; Bioelectric Conduction · Drag to orbit · Scroll to zoom · Space to pause orbit</p>
+      </div>
+
+      <div class="top-actions">
+        <div class="ecg-pill" title="Live cardiac phase & heart rate">
+          <span id="ecg-dot" class="ecg-dot"></span>
+          <span id="ecg-phase">SYSTOLE</span>
+          <strong id="ecg-bpm">72 BPM</strong>
+        </div>
+        <div class="segmented" role="group" aria-label="Studio lighting">
+          <button id="btn-dark" type="button" class="seg-btn active">Dark</button>
+          <button id="btn-light" type="button" class="seg-btn">Clinical</button>
+          <button id="btn-blueprint" type="button" class="seg-btn">X-Ray</button>
+        </div>
+        <button id="btn-spin" type="button" class="icon-btn active" title="Toggle Auto-Orbit">
+          <span class="dot-ind"></span><span>Orbit</span>
+        </button>
+        <button id="btn-inspector-toggle" type="button" class="icon-btn active" title="Toggle Anatomical Layers">
+          <span>Anatomy</span>
+        </button>
+        <button id="btn-reset" type="button" class="icon-btn" title="Reset Camera & Heart">Reset</button>
+      </div>
+    </header>
+
+    <aside id="inspector" class="inspector-panel" aria-label="Heart anatomical layers">
+      <div class="inspector-head">
+        <div>
+          <h2 class="inspector-title">CARDIAC STRUCTURES</h2>
+          <p class="inspector-sub">Click a layer to spotlight · 22 parts separate on Explode</p>
+        </div>
+        <button id="btn-clear-focus" class="clear-btn" type="button" hidden>Show All</button>
+      </div>
+
+      <ul id="layer-list" class="layer-list">
+        <li class="layer-item" data-part="0">
+          <button type="button" class="layer-select">
+            <span class="swatch" style="background:#e8cfc8"></span>
+            <span class="layer-text">
+              <strong>Fibrous Pericardial Sac</strong>
+              <small>Translucent anterior &amp; posterior serous cradles</small>
+            </span>
+          </button>
+          <button type="button" class="vis-btn active" data-vis="0" aria-label="Toggle Pericardium">On</button>
+        </li>
+        <li class="layer-item" data-part="1">
+          <button type="button" class="layer-select">
+            <span class="swatch" style="background:#b83946"></span>
+            <span class="layer-text">
+              <strong>Anterior Ventricular Walls</strong>
+              <small>Removable RV &amp; thick 14mm LV myocardial shells</small>
+            </span>
+          </button>
+          <button type="button" class="vis-btn active" data-vis="1" aria-label="Toggle Anterior Ventricular Walls">On</button>
+        </li>
+        <li class="layer-item" data-part="2">
+          <button type="button" class="layer-select">
+            <span class="swatch" style="background:#8a2232"></span>
+            <span class="layer-text">
+              <strong>Septum &amp; Posterior Chambers</strong>
+              <small>Interventricular septum · Trabeculae · Papillary</small>
+            </span>
+          </button>
+          <button type="button" class="vis-btn active" data-vis="2" aria-label="Toggle Septum & Posterior Chambers">On</button>
+        </li>
+        <li class="layer-item" data-part="3">
+          <button type="button" class="layer-select">
+            <span class="swatch" style="background:#c45a68"></span>
+            <span class="layer-text">
+              <strong>Right &amp; Left Atria + Auricles</strong>
+              <small>Scalloped appendages · Pectinate ridges</small>
+            </span>
+          </button>
+          <button type="button" class="vis-btn active" data-vis="3" aria-label="Toggle Atria & Auricles">On</button>
+        </li>
+        <li class="layer-item" data-part="4">
+          <button type="button" class="layer-select">
+            <span class="swatch" style="background:#e8b654"></span>
+            <span class="layer-text">
+              <strong>Coronary Vessels &amp; Adipose</strong>
+              <small>LAD / RCA / LCX arteries · Cardiac veins · Fat pads</small>
+            </span>
+          </button>
+          <button type="button" class="vis-btn active" data-vis="4" aria-label="Toggle Coronary Vessels & Adipose">On</button>
+        </li>
+        <li class="layer-item" data-part="5">
+          <button type="button" class="layer-select">
+            <span class="swatch" style="background:#f2dfd4"></span>
+            <span class="layer-text">
+              <strong>4 Animated Cardiac Valves</strong>
+              <small>Tricuspid · Pulmonary · Mitral · Aortic + Chordae</small>
+            </span>
+          </button>
+          <button type="button" class="vis-btn active" data-vis="5" aria-label="Toggle 4 Cardiac Valves">On</button>
+        </li>
+        <li class="layer-item" data-part="6">
+          <button type="button" class="layer-select">
+            <span class="swatch" style="background:#d9625c"></span>
+            <span class="layer-text">
+              <strong>Great Vessels (Aorta &amp; Cavae)</strong>
+              <small>3-branch aortic arch · Pulmonary trunk · Vena cavae</small>
+            </span>
+          </button>
+          <button type="button" class="vis-btn active" data-vis="6" aria-label="Toggle Great Vessels">On</button>
+        </li>
+        <li class="layer-item" data-part="7">
+          <button type="button" class="layer-select">
+            <span class="swatch" style="background:#fbbf24"></span>
+            <span class="layer-text">
+              <strong>Conduction &amp; Blood Flow</strong>
+              <small>SA/AV nodes · Purkinje fibers · O₂/CO₂ streams</small>
+            </span>
+          </button>
+          <button type="button" class="vis-btn active" data-vis="7" aria-label="Toggle Conduction & Blood Flow">On</button>
+        </li>
+      </ul>
+
+      <div id="detail-card" class="detail-card">
+        <div id="detail-badge" class="detail-badge">CARDIOLOGY ANATOMICAL SPEC</div>
+        <p id="detail-copy" class="detail-copy">
+          Life-proportioned 4-chamber human heart with striated myocardium, golden subepicardial adipose, hollow great vessel lumens, and 4 synchronized valves. Pull Explode to separate all 22 anatomical structures.
+        </p>
+      </div>
+    </aside>
+
+    <section class="control-dock" aria-label="Heart dissection controls">
+      <div class="dock-top">
+        <span id="state-readout" class="state-readout">Intact Beating Heart · 72 BPM · Striated Myocardium · Epicardial Coronaries</span>
+        <div class="preset-group">
+          <button id="btn-whole" type="button" class="preset-btn active">Whole Heart</button>
+          <button id="btn-cutaway" type="button" class="preset-btn">Chamber Cutaway</button>
+          <button id="btn-valves" type="button" class="preset-btn">4-Valve Plane</button>
+          <button id="btn-conduction" type="button" class="preset-btn">Conduction</button>
+          <button id="btn-explode" type="button" class="preset-btn">Explode All</button>
+        </div>
+      </div>
+
+      <div class="sliders-row">
+        <label class="slider-wrap">
+          <span class="slider-lbl">Explode</span>
+          <input id="sl-explode" type="range" min="0" max="100" value="0" />
+          <span id="val-explode" class="slider-val">0%</span>
+        </label>
+        <label class="slider-wrap">
+          <span class="slider-lbl">Heart Rate</span>
+          <input id="sl-bpm" type="range" min="0" max="180" value="72" />
+          <span id="val-bpm" class="slider-val">72 BPM</span>
+        </label>
+        <label class="slider-wrap">
+          <span class="slider-lbl">Blood Flow</span>
+          <input id="sl-flow" type="range" min="0" max="100" value="75" />
+          <span id="val-flow" class="slider-val">75%</span>
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
